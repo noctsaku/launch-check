@@ -1,0 +1,14 @@
+{
+  "name": "launch-check",
+  "version": "1.0.0",
+  "description": "Deterministic, 100% local pre-launch scanner for AI-built apps: exposed keys, open database rules, unguarded paid API routes, unsigned webhooks — file + line evidence, no AI, no account, no network.",
+  "type": "module",
+  "bin": { "launch-check": "launch-check.mjs" },
+  "scripts": {
+    "test": "node --test",
+    "build-demo": "node scripts/build-demo.mjs"
+  },
+  "engines": { "node": ">=18" },
+  "keywords": ["security", "launch", "vibe-coding", "ai-built-apps", "supabase", "firebase", "rls", "pre-launch", "scanner"],
+  "license": "MIT"
+}
