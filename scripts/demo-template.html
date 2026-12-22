@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launch Check for AI-Built Apps — local pre-launch scanner</title>
+<meta name="description" content="Deterministic, 100% local pre-launch scanner for AI-built apps: exposed keys, open database rules, unguarded paid API routes, unsigned webhooks — file + line evidence, no AI, no account, no network.">
+<style>
+  :root { --bg:#0b1020; --card:#141b33; --line:#263056; --text:#e8ecf8; --muted:#9aa7c7;
+          --crit:#ff5d6c; --high:#ff9f43; --med:#ffd166; --low:#6cc7ff; --info:#8be9c0; --accent:#7c8cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:920px; margin:0 auto; padding:32px 18px 64px; }
+  h1 { font-size:1.9rem; margin:0 0 8px; }
+  .sub { color:var(--muted); line-height:1.55; margin:0 0 22px; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 16px; }
+  button, label.filebtn { background:var(--card); color:var(--text); border:1px solid var(--line);
+    border-radius:10px; padding:10px 16px; font-size:.95rem; cursor:pointer; }
+  button:hover, label.filebtn:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
+  input[type=file] { display:none; }
+  textarea, input[type=text] { width:100%; background:var(--card); color:var(--text);
+    border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.85rem; }
+  textarea { min-height:130px; resize:vertical; }
+  .verdict { border:1px solid var(--line); border-radius:14px; padding:18px; margin:20px 0 14px; background:var(--card); }
+  .verdict .big { font-size:1.45rem; font-weight:800; letter-spacing:.02em; }
+  .verdict .counts { color:var(--muted); margin-top:6px; font-size:.92rem; }
+  .finding { border:1px solid var(--line); border-left-width:5px; border-radius:10px; padding:12px 14px; margin:0 0 10px; background:var(--card); }
+  .finding.critical { border-left-color:var(--crit); } .finding.high { border-left-color:var(--high); }
+  .finding.medium { border-left-color:var(--med); } .finding.low { border-left-color:var(--low); }
+  .finding.info { border-left-color:var(--info); }
+  .sev { font-size:.72rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+  .sev.critical{color:var(--crit)} .sev.high{color:var(--high)} .sev.medium{color:var(--med)}
+  .sev.low{color:var(--low)} .sev.info{color:var(--info)}
+  .finding h3 { margin:2px 0 6px; font-size:1rem; }
+  .loc { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.8rem; color:var(--muted); word-break:break-all; }
+  .finding p { margin:6px 0 0; line-height:1.5; font-size:.92rem; }
+  .finding p b { color:var(--muted); font-weight:600; }
+  h2 { margin:30px 0 10px; font-size:1.15rem; }
+  .manual { border:1px dashed var(--line); border-radius:10px; padding:12px 14px; margin:0 0 10px; }
+  .manual p { margin:4px 0 0; color:var(--muted); line-height:1.5; font-size:.92rem; }
+  footer { color:var(--muted); font-size:.85rem; margin-top:36px; line-height:1.6; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>🚀 Launch Check for AI-Built Apps</h1>
+  <p class="sub">Built an app with AI and about to launch? This scanner checks the mistakes that actually
+  cost people money — secret keys in browser code, wide-open database rules, paid API routes anyone can
+  drain, unsigned webhooks — and gives a reproducible verdict with file&nbsp;+&nbsp;line evidence.
+  <b>100% local:</b> no AI, no account, no network. Your code never leaves this page, and the same
+  project always gets the same verdict.</p>
+
+  <div class="row">
+    <button id="btn-leaky" class="primary">▶ Try the leaky sample</button>
+    <button id="btn-clean">Try the clean sample</button>
+    <label class="filebtn">📁 Scan my project folder<input id="folder" type="file" webkitdirectory multiple></label>
+    <label class="filebtn">📄 Scan files<input id="files" type="file" multiple></label>
+  </div>
+
+  <p class="sub" style="margin-bottom:8px">…or paste one file:</p>
+  <input id="paste-name" type="text" value="src/components/Chat.tsx" aria-label="File path">
+  <div style="height:8px"></div>
+  <textarea id="paste" placeholder="Paste file contents here, then press Scan pasted file"></textarea>
+  <div class="row" style="margin-top:10px"><button id="btn-paste">Scan pasted file</button></div>
+
+  <div id="out"></div>
+
+  <footer>
+    CLI version (same core, CI-friendly exit codes):
+    <code>node launch-check.mjs ./my-app</code> · <code>--json</code> · <code>--fail-on warning</code><br>
+    Source &amp; docs: <a href="https://github.com/noctsaku/launch-check">github.com/noctsaku/launch-check</a> · MIT ·
+    This is a static scanner, not a pentest — the manual checks it lists are part of the launch, not optional extras.
+  </footer>
+</main>
+<script>
+/*__LAUNCH_CHECK_CORE__*/
+
+const out = document.getElementById("out");
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+function render(result) {
+  const color = result.verdict === "NOT READY TO LAUNCH" ? "var(--crit)"
+    : result.verdict === "READY WITH WARNINGS" ? "var(--med)" : "var(--info)";
+  let html = `<div class="verdict"><div class="big" style="color:${color}">${esc(result.verdict)}</div>
+    <div class="counts">${result.filesScanned} files scanned · ${result.counts.critical} critical · ${result.counts.high} high · ${result.counts.medium} medium · ${result.counts.low} low · ${result.counts.info} info</div></div>`;
+  if (result.findings.length === 0) {
+    html += `<p class="sub">No findings from static checks. That is not a promise the app is secure — do the manual checks below.</p>`;
+  }
+  for (const f of result.findings) {
+    html += `<div class="finding ${f.severity}"><span class="sev ${f.severity}">${f.severity}</span>
+      <h3>${esc(f.title)}</h3>
+      <div class="loc">${esc(f.file)}:${f.line} — ${esc(f.evidence)}</div>
+      <p><b>Why:</b> ${esc(f.why)}</p><p><b>Fix:</b> ${esc(f.fix)}</p></div>`;
+  }
+  html += `<h2>Manual checks — static analysis cannot prove these</h2>
+    <p class="sub">Never auto-passed. Work through them before you announce the launch.</p>`;
+  for (const m of result.manualChecks) {
+    html += `<div class="manual"><b>${esc(m.title)}</b><p>${esc(m.steps)}</p></div>`;
+  }
+  out.innerHTML = html;
+  out.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+document.getElementById("btn-leaky").onclick = () => render(scanProject(sampleProject("leaky")));
+document.getElementById("btn-clean").onclick = () => render(scanProject(sampleProject("clean")));
+document.getElementById("btn-paste").onclick = () => {
+  const name = document.getElementById("paste-name").value.trim() || "pasted-file.txt";
+  render(scanProject([{ path: name, content: document.getElementById("paste").value }]));
+};
+
+const SKIP = /(^|\/)(node_modules|\.git|dist|build|\.next|out|coverage)\//;
+const SKIP_EXT = /\.(png|jpe?g|gif|webp|ico|svg|mp4|mp3|wav|zip|gz|tar|pdf|woff2?|ttf|eot|lock)$/i;
+async function scanPicked(input) {
+  const picked = [...input.files].filter((f) => {
+    const p = f.webkitRelativePath || f.name;
+    return !SKIP.test(p) && !SKIP_EXT.test(f.name) && f.size <= 512 * 1024;
+  });
+  const files = [];
+  for (const f of picked) {
+    try { files.push({ path: f.webkitRelativePath || f.name, content: await f.text() }); } catch {}
+  }
+  if (files.length === 0) { out.innerHTML = `<p class="sub">No readable text files in that selection.</p>`; return; }
+  render(scanProject(files));
+}
+document.getElementById("folder").onchange = (e) => scanPicked(e.target);
+document.getElementById("files").onchange = (e) => scanPicked(e.target);
+
+render(scanProject(sampleProject("leaky")));
+</script>
+</body>
+</html>
